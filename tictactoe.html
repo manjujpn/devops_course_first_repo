@@ -63,13 +63,8 @@
       transform: scale(1.05);
     }
 
-    .cell.x {
-      color: #e94560;
-    }
-
-    .cell.o {
-      color: #a8dadc;
-    }
+    .cell.x { color: #e94560; }
+    .cell.o { color: #a8dadc; }
 
     .cell.win {
       background: #0f3460;
@@ -77,10 +72,19 @@
       animation: pulse 0.4s ease-in-out;
     }
 
+    .cell.thinking {
+      animation: blink 0.5s ease-in-out infinite;
+    }
+
     @keyframes pulse {
       0%   { transform: scale(1); }
       50%  { transform: scale(1.1); }
       100% { transform: scale(1); }
+    }
+
+    @keyframes blink {
+      0%, 100% { background: #16213e; }
+      50%       { background: #1e3a5f; }
     }
 
     #reset-btn {
@@ -96,9 +100,7 @@
       transition: background 0.2s;
     }
 
-    #reset-btn:hover {
-      background: #c73652;
-    }
+    #reset-btn:hover { background: #c73652; }
 
     #score {
       display: flex;
@@ -125,18 +127,51 @@
     #score .x-score { color: #e94560; font-size: 1.4rem; font-weight: bold; }
     #score .o-score { color: #a8dadc; font-size: 1.4rem; font-weight: bold; }
     #score .draws   { color: #aaa;    font-size: 1.4rem; font-weight: bold; }
+
+    #difficulty {
+      margin-bottom: 1.2rem;
+      display: flex;
+      gap: 0.6rem;
+      align-items: center;
+      font-size: 0.9rem;
+      color: #888;
+    }
+
+    #difficulty button {
+      padding: 0.3rem 1rem;
+      border: 2px solid #0f3460;
+      border-radius: 6px;
+      background: #16213e;
+      color: #aaa;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: all 0.15s;
+    }
+
+    #difficulty button.active {
+      border-color: #e94560;
+      color: #e94560;
+      background: #1e1a2e;
+    }
   </style>
 </head>
 <body>
   <h1>TIC-TAC-TOE</h1>
 
   <div id="score">
-    <span><div class="label">X Wins</div><div class="x-score" id="x-score">0</div></span>
+    <span><div class="label">You (X)</div><div class="x-score" id="x-score">0</div></span>
     <span><div class="label">Draws</div><div class="draws" id="draws">0</div></span>
-    <span><div class="label">O Wins</div><div class="o-score" id="o-score">0</div></span>
+    <span><div class="label">CPU (O)</div><div class="o-score" id="o-score">0</div></span>
   </div>
 
-  <div id="status">Player X's turn</div>
+  <div id="difficulty">
+    <span>Difficulty:</span>
+    <button id="btn-easy" onclick="setDifficulty('easy')">Easy</button>
+    <button id="btn-medium" onclick="setDifficulty('medium')">Medium</button>
+    <button id="btn-hard" class="active" onclick="setDifficulty('hard')">Hard</button>
+  </div>
+
+  <div id="status">Your turn (X)</div>
 
   <div id="board">
     <div class="cell" data-index="0"></div>
@@ -154,14 +189,15 @@
 
   <script>
     const WINNING_COMBOS = [
-      [0,1,2],[3,4,5],[6,7,8], // rows
-      [0,3,6],[1,4,7],[2,5,8], // cols
-      [0,4,8],[2,4,6]          // diagonals
+      [0,1,2],[3,4,5],[6,7,8],
+      [0,3,6],[1,4,7],[2,5,8],
+      [0,4,8],[2,4,6]
     ];
 
     let board = Array(9).fill(null);
-    let currentPlayer = 'X';
     let gameOver = false;
+    let cpuThinking = false;
+    let difficulty = 'hard';
     const scores = { X: 0, O: 0, D: 0 };
 
     const cells = document.querySelectorAll('.cell');
@@ -174,39 +210,121 @@
     cells.forEach(cell => cell.addEventListener('click', handleClick));
     resetBtn.addEventListener('click', resetGame);
 
+    function setDifficulty(level) {
+      difficulty = level;
+      document.querySelectorAll('#difficulty button').forEach(b => b.classList.remove('active'));
+      document.getElementById('btn-' + level).classList.add('active');
+      resetGame();
+    }
+
     function handleClick(e) {
       const idx = parseInt(e.target.dataset.index);
-      if (gameOver || board[idx]) return;
+      if (gameOver || cpuThinking || board[idx]) return;
 
-      board[idx] = currentPlayer;
-      e.target.textContent = currentPlayer;
-      e.target.classList.add(currentPlayer.toLowerCase(), 'taken');
+      placeMove(idx, 'X');
 
-      const winCombo = getWinCombo();
+      if (checkEnd('X')) return;
+
+      // CPU's turn
+      cpuThinking = true;
+      statusEl.textContent = 'CPU is thinking...';
+      cells.forEach(c => c.classList.add('no-hover'));
+
+      setTimeout(() => {
+        const cpuIdx = getCpuMove();
+        cpuThinking = false;
+        cells.forEach(c => c.classList.remove('no-hover'));
+
+        placeMove(cpuIdx, 'O');
+        checkEnd('O');
+      }, 400);
+    }
+
+    function placeMove(idx, player) {
+      board[idx] = player;
+      cells[idx].textContent = player;
+      cells[idx].classList.add(player.toLowerCase(), 'taken');
+    }
+
+    function checkEnd(player) {
+      const winCombo = getWinCombo(board);
       if (winCombo) {
         winCombo.forEach(i => cells[i].classList.add('win'));
-        statusEl.textContent = `Player ${currentPlayer} wins!`;
-        scores[currentPlayer]++;
+        statusEl.textContent = player === 'X' ? 'You win!' : 'CPU wins!';
+        scores[player]++;
         updateScoreboard();
         gameOver = true;
-        return;
+        return true;
       }
-
       if (board.every(Boolean)) {
         statusEl.textContent = "It's a draw!";
         scores.D++;
         updateScoreboard();
         gameOver = true;
-        return;
+        return true;
       }
-
-      currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
-      statusEl.textContent = `Player ${currentPlayer}'s turn`;
+      if (player === 'O') statusEl.textContent = 'Your turn (X)';
+      return false;
     }
 
-    function getWinCombo() {
-      return WINNING_COMBOS.find(([a, b, c]) =>
-        board[a] && board[a] === board[b] && board[b] === board[c]
+    // ── AI logic ──────────────────────────────────────────────────────────────
+
+    function getCpuMove() {
+      if (difficulty === 'easy') return getRandomMove();
+      if (difficulty === 'medium') return Math.random() < 0.5 ? getBestMove() : getRandomMove();
+      return getBestMove(); // hard: always minimax
+    }
+
+    function getRandomMove() {
+      const empty = board.map((v, i) => v === null ? i : null).filter(v => v !== null);
+      return empty[Math.floor(Math.random() * empty.length)];
+    }
+
+    function getBestMove() {
+      let bestScore = -Infinity;
+      let bestIdx = null;
+      board.forEach((val, idx) => {
+        if (val !== null) return;
+        board[idx] = 'O';
+        const score = minimax(board, 0, false);
+        board[idx] = null;
+        if (score > bestScore) { bestScore = score; bestIdx = idx; }
+      });
+      return bestIdx;
+    }
+
+    function minimax(b, depth, isMaximizing) {
+      const win = getWinCombo(b);
+      if (win) {
+        const winner = b[win[0]];
+        return winner === 'O' ? 10 - depth : depth - 10;
+      }
+      if (b.every(Boolean)) return 0;
+
+      if (isMaximizing) {
+        let best = -Infinity;
+        b.forEach((val, idx) => {
+          if (val !== null) return;
+          b[idx] = 'O';
+          best = Math.max(best, minimax(b, depth + 1, false));
+          b[idx] = null;
+        });
+        return best;
+      } else {
+        let best = Infinity;
+        b.forEach((val, idx) => {
+          if (val !== null) return;
+          b[idx] = 'X';
+          best = Math.min(best, minimax(b, depth + 1, true));
+          b[idx] = null;
+        });
+        return best;
+      }
+    }
+
+    function getWinCombo(b) {
+      return WINNING_COMBOS.find(([a, c, d]) =>
+        b[a] && b[a] === b[c] && b[c] === b[d]
       ) || null;
     }
 
@@ -218,9 +336,9 @@
 
     function resetGame() {
       board = Array(9).fill(null);
-      currentPlayer = 'X';
       gameOver = false;
-      statusEl.textContent = "Player X's turn";
+      cpuThinking = false;
+      statusEl.textContent = 'Your turn (X)';
       cells.forEach(cell => {
         cell.textContent = '';
         cell.className = 'cell';
